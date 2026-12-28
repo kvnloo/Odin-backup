@@ -93,20 +93,17 @@ oaep_max_plaintext_size :: proc(
 	if hash_algo == .Invalid {
 		return 0
 	}
-	mgf1_algo_ := mgf1_algo
-	if mgf1_algo == .Invalid {
-		mgf1_algo_ = hash_algo
-	}
+	_ = mgf1_algo
 
-	overhead := 2 + hash.DIGEST_SIZES[hash_algo] + hash.DIGEST_SIZES[mgf1_algo_]
+	overhead := 2 + 2 * hash.DIGEST_SIZES[hash_algo]
 
 	pub_key: ^Public_Key
 	when T == Private_Key {
-		pub_keyk = &k._pub_key
+		pub_key = &k._pub_key
 	} else {
 		pub_key = k
 	}
-	return modulus_len(&k._n) - overhead
+	return modulus_len(&pub_key._n) - overhead
 }
 
 @(private="file")
