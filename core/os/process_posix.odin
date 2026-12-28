@@ -368,3 +368,56 @@ _process_terminate :: proc(process: Process) -> (err: Error) {
 
 	return
 }
+
+@(require_results, private="package")
+_process_pipes_wait_data :: proc(stdout, stderr: ^File) -> (ready_out, ready_err: bool, err: Error) {
+	poll_fds: [dynamic; 2]posix.pollfd
+
+	if stdout != nil {
+		append(&poll_fds, posix.pollfd {
+			fd = __fd(stdout),
+			events = {.IN, .HUP},
+		})
+	}
+	if stderr != nil {
+		append(&poll_fds, posix.pollfd {
+			fd = __fd(stderr),
+			events = {.IN, .HUP},
+		})
+	}
+	assert(len(poll_fds) != 0)
+
+	n := posix.poll(&poll_fds[0], u32(len(poll_fds)), -1)
+	for n < 0 && posix.errno() == .EINTR {
+		n = posix.poll(&poll_fds[0], u32(len(poll_fds)), -1)
+	}
+	if n < 0 {
+		return false, false, _get_platform_error()
+	}
+
+	if stdout != nil {
+		pfd := poll_fds[0]
+		if .NVAL in pfd.revents {
+			return true, false, .Invalid_File
+		}
+		if .IN in pfd.revents {
+			ready_out = true
+		}
+		if .HUP in pfd.revents {
+			return true, false, .Broken_Pipe
+		}
+	}
+	if stderr != nil {
+		pfd := poll_fds[len(poll_fds) - 1]
+		if .NVAL in pfd.revents {
+			return false, true, .Invalid_File
+		}
+		if .IN in pfd.revents {
+			ready_err = true
+		}
+		if .HUP in pfd.revents {
+			return false, true, .Broken_Pipe
+		}
+	}
+	return ready_out, ready_err, nil
+}

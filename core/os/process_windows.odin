@@ -869,3 +869,26 @@ _build_environment_block :: proc(environment: []string, allocator: runtime.Alloc
 	strings.write_byte(&builder, 0) or_return
 	return strings.to_string(builder), nil
 }
+
+@(require_results, private="package")
+_process_pipes_wait_data :: proc(stdout, stderr: ^File) -> (ready_out, ready_err: bool, err: Error) {
+	assert(stdout != nil || stderr != nil)
+
+	for !ready_out && !ready_err {
+		if stdout != nil {
+			if ready_out, err = pipe_has_data(stdout); err != nil {
+				return true, false, err
+			}
+		}
+		if stderr != nil {
+			if ready_err, err = pipe_has_data(stderr); err != nil {
+				return false, true, err
+			}
+		}
+		if !ready_out && !ready_err {
+			// NOTE(zen3ger): crude, but better than pegging the CPU
+			win32.Sleep(5)
+		}
+	}
+	return ready_out, ready_err, nil
+}
